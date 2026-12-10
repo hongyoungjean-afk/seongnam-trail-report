@@ -28,6 +28,28 @@ export function formatKakaoReportText(complaint) {
   return lines.join('\n');
 }
 
+export function formatPatrolKakaoText(log) {
+  if (!log) return '';
+  const issueLines = (log.items || [])
+    .filter((item) => item.status !== '양호')
+    .map((item) => `  - ${item.label}: [${item.status}]${item.note ? ` (${item.note})` : ''}`);
+
+  const lines = [
+    `[${ORG_INFO.department}]`,
+    `■ 등산로 정기 순찰 점검 보고`,
+    ``,
+    `• 점검노선: ${log.trail}`,
+    `• 순찰일자: ${log.date} (날씨: ${log.weather})`,
+    `• 순찰자: ${log.inspector}`,
+    `• 종합판정: ${log.overallResult}`,
+    issueLines.length > 0 ? `• 특이/조치사항:\n${issueLines.join('\n')}` : `• 점검결과: 전 항목 양호`,
+    log.summary ? `• 종합의견: ${log.summary}` : '',
+    `• 보고자: ${ORG_INFO.reporter}`,
+  ].filter(Boolean);
+
+  return lines.join('\n');
+}
+
 function dataUrlToFile(dataUrl, filename) {
   try {
     const [header, base64] = dataUrl.split(',');
@@ -44,10 +66,7 @@ function dataUrlToFile(dataUrl, filename) {
   }
 }
 
-export async function shareToKakaoGroup(complaint) {
-  const text = formatKakaoReportText(complaint);
-
-  // 1. Copy to clipboard as backup in case user pastes directly into KakaoTalk
+async function shareTextAndOptionalPhoto({ title, text, photoDataUrl, photoName }) {
   if (navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text);
@@ -56,31 +75,20 @@ export async function shareToKakaoGroup(complaint) {
     }
   }
 
-  // 2. Use Mobile Native Web Share API (opens iOS/Android share sheet -> KakaoTalk -> 관리자 단톡방)
   if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
     const files = [];
-    if (complaint.afterImage) {
-      const f = dataUrlToFile(complaint.afterImage, `${complaint.id}_조치후.jpg`);
-      if (f) files.push(f);
-    } else if (complaint.beforeImage) {
-      const f = dataUrlToFile(complaint.beforeImage, `${complaint.id}_조치전.jpg`);
+    if (photoDataUrl) {
+      const f = dataUrlToFile(photoDataUrl, photoName);
       if (f) files.push(f);
     }
 
     try {
       if (files.length > 0 && navigator.canShare && navigator.canShare({ files })) {
-        await navigator.share({
-          title: `[${ORG_INFO.department}] ${complaint.id} 민원처리 보고`,
-          text,
-          files,
-        });
+        await navigator.share({ title, text, files });
         return { method: 'web-share-with-photo', text };
       }
 
-      await navigator.share({
-        title: `[${ORG_INFO.department}] ${complaint.id} 민원처리 보고`,
-        text,
-      });
+      await navigator.share({ title, text });
       return { method: 'web-share', text };
     } catch (err) {
       if (err && err.name === 'AbortError') {
@@ -90,4 +98,29 @@ export async function shareToKakaoGroup(complaint) {
   }
 
   return { method: 'clipboard', text };
+}
+
+export async function shareToKakaoGroup(complaint) {
+  const text = formatKakaoReportText(complaint);
+  const photoDataUrl = complaint.afterImage || complaint.beforeImage || '';
+  const photoName = complaint.afterImage
+    ? `${complaint.id}_조치후.jpg`
+    : `${complaint.id}_조치전.jpg`;
+
+  return shareTextAndOptionalPhoto({
+    title: `[${ORG_INFO.department}] ${complaint.id} 민원처리 보고`,
+    text,
+    photoDataUrl,
+    photoName,
+  });
+}
+
+export async function sharePatrolToKakao(log) {
+  const text = formatPatrolKakaoText(log);
+  return shareTextAndOptionalPhoto({
+    title: `[${ORG_INFO.department}] ${log.trail} 순찰 점검 보고`,
+    text,
+    photoDataUrl: '',
+    photoName: '',
+  });
 }

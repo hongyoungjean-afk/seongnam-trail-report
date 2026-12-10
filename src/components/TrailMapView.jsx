@@ -295,7 +295,7 @@ export default function TrailMapView({ complaints, onSelectComplaint }) {
                 checked={showLivingTrails}
                 onChange={(e) => setShowLivingTrails(e.target.checked)}
               />
-              <span>생활권 등산로 (주황색 점선, 5개 권역)</span>
+              <span>생활권 등산로 (주황색 점선, 10개 노선)</span>
             </label>
             <label className="map-check-row">
               <input

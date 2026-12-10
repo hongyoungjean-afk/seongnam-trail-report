@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   BarChart3,
   CheckCircle2,
+  ClipboardCheck,
   ClipboardList,
   Clock,
   Download,
@@ -34,9 +35,48 @@ import NewComplaintModal from './components/NewComplaintModal';
 import AnalyticsView from './components/AnalyticsView';
 import TrailMapView from './components/TrailMapView';
 import MobileConnectModal from './components/MobileConnectModal';
+import PatrolChecklistView from './components/PatrolChecklistView';
 import { shareToKakaoGroup } from './utils/kakaoShare';
 
 const STORAGE_KEY = 'seongnam_trail_complaints_v1';
+const PATROL_STORAGE_KEY = 'seongnam_patrol_logs_v1';
+
+const INITIAL_PATROL_LOGS = [
+  {
+    id: 'PT-261210',
+    trail: '누비길 3코스 (영장산길)',
+    date: '2026-12-10',
+    inspector: '홍영진 반장',
+    weather: '맑음',
+    overallResult: '조치필요',
+    summary: '거북터 급경사 데크 3~4단 파손 확인되어 안전띠 설치 및 보수 착수.',
+    items: [
+      { id: 'surface', label: '1. 노면 상태 (토사 유실 · 결빙 · 배수로)', status: '양호', note: '' },
+      { id: 'deck', label: '2. 목재 데크 · 침목 계단 파손 여부', status: '조치필요', note: '거북터 아래 데크 2장 파손' },
+      { id: 'rope', label: '3. 안전로프 · 난간 · 볼트 체결 상태', status: '주의', note: '지주 1개소 흔들림' },
+      { id: 'sign', label: '4. 이정표 · 안내판 · 스탬프 인증함 상태', status: '양호', note: '' },
+      { id: 'hazard', label: '5. 지장목(쓰러진 나무) · 낙석 위험 여부', status: '양호', note: '' },
+      { id: 'facility', label: '6. 정자 · 쉼터 · 흙먼지털이기 · 청결 상태', status: '양호', note: '' },
+    ],
+  },
+  {
+    id: 'PT-261209',
+    trail: '생활권 등산로 (희망대~은행식물원~검단산)',
+    date: '2026-12-09',
+    inspector: '홍영진 반장',
+    weather: '맑음',
+    overallResult: '이상없음',
+    summary: '희망대공원 입구 먼지털이기 및 은행식물원 연결 노면 전반적으로 양호.',
+    items: [
+      { id: 'surface', label: '1. 노면 상태 (토사 유실 · 결빙 · 배수로)', status: '양호', note: '' },
+      { id: 'deck', label: '2. 목재 데크 · 침목 계단 파손 여부', status: '양호', note: '' },
+      { id: 'rope', label: '3. 안전로프 · 난간 · 볼트 체결 상태', status: '양호', note: '' },
+      { id: 'sign', label: '4. 이정표 · 안내판 · 스탬프 인증함 상태', status: '양호', note: '' },
+      { id: 'hazard', label: '5. 지장목(쓰러진 나무) · 낙석 위험 여부', status: '양호', note: '' },
+      { id: 'facility', label: '6. 정자 · 쉼터 · 흙먼지털이기 · 청결 상태', status: '양호', note: '' },
+    ],
+  },
+];
 
 function getPriorityClass(priority) {
   switch (priority) {
@@ -88,6 +128,19 @@ export default function App() {
     return INITIAL_COMPLAINTS;
   });
 
+  const [patrolLogs, setPatrolLogs] = useState(() => {
+    try {
+      const saved = localStorage.getItem(PATROL_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return INITIAL_PATROL_LOGS;
+  });
+
   const [selectedId, setSelectedId] = useState(() => complaints[0]?.id ?? null);
   const [activeTab, setActiveTab] = useState('list');
   const [searchQuery, setSearchQuery] = useState('');
@@ -112,14 +165,24 @@ export default function App() {
 
   const syncFromServer = async (showNotice = false) => {
     try {
-      const res = await fetch('/api/complaints');
-      if (!res.ok) return;
-      const data = await res.json();
-      if (Array.isArray(data.complaints) && data.complaints.length > 0) {
-        setComplaints(data.complaints);
-        setLastSyncedAt(formatNow());
-        if (showNotice) triggerToast('PC-휴대폰 최신 데이터를 불러왔습니다.');
+      const [cRes, pRes] = await Promise.all([
+        fetch('/api/complaints'),
+        fetch('/api/patrols'),
+      ]);
+      if (cRes.ok) {
+        const data = await cRes.json();
+        if (Array.isArray(data.complaints) && data.complaints.length > 0) {
+          setComplaints(data.complaints);
+          setLastSyncedAt(formatNow());
+        }
       }
+      if (pRes.ok) {
+        const pData = await pRes.json();
+        if (Array.isArray(pData.patrols) && pData.patrols.length > 0) {
+          setPatrolLogs(pData.patrols);
+        }
+      }
+      if (showNotice) triggerToast('PC-휴대폰 최신 데이터를 불러왔습니다.');
     } catch {
       // offline or static build fallback
     }
@@ -140,6 +203,21 @@ export default function App() {
     }
   };
 
+  const pushPatrolsToServer = async (nextLogs) => {
+    try {
+      const res = await fetch('/api/patrols', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ patrols: nextLogs }),
+      });
+      if (res.ok) {
+        setLastSyncedAt(formatNow());
+      }
+    } catch {
+      // offline or static build fallback
+    }
+  };
+
   useEffect(() => {
     syncFromServer(false);
   }, []);
@@ -151,6 +229,14 @@ export default function App() {
       // ignore storage errors
     }
   }, [complaints]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PATROL_STORAGE_KEY, JSON.stringify(patrolLogs));
+    } catch {
+      // ignore storage errors
+    }
+  }, [patrolLogs]);
 
   useEffect(() => {
     if (selectedComplaint) {
@@ -365,6 +451,13 @@ export default function App() {
     triggerToast('CSV 파일이 다운로드되었습니다.');
   };
 
+  const handleSavePatrolLog = (log) => {
+    const nextLogs = [log, ...patrolLogs];
+    setPatrolLogs(nextLogs);
+    pushPatrolsToServer(nextLogs);
+    triggerToast(`${log.trail} 순찰 일지가 저장되었습니다.`);
+  };
+
   const handleResetDemo = () => {
     setComplaints(INITIAL_COMPLAINTS);
     pushToServer(INITIAL_COMPLAINTS);
@@ -507,6 +600,16 @@ export default function App() {
             <button
               type="button"
               role="tab"
+              aria-selected={activeTab === 'patrol'}
+              className={`tab-btn ${activeTab === 'patrol' ? 'active' : ''}`}
+              onClick={() => setActiveTab('patrol')}
+            >
+              <ClipboardCheck size={15} />
+              정기 순찰 점검표
+            </button>
+            <button
+              type="button"
+              role="tab"
               aria-selected={activeTab === 'analytics'}
               className={`tab-btn ${activeTab === 'analytics' ? 'active' : ''}`}
               onClick={() => setActiveTab('analytics')}
@@ -528,6 +631,12 @@ export default function App() {
               setSelectedId(id);
               setActiveTab('list');
             }}
+          />
+        ) : activeTab === 'patrol' ? (
+          <PatrolChecklistView
+            patrolLogs={patrolLogs}
+            onSavePatrolLog={handleSavePatrolLog}
+            onNotify={triggerToast}
           />
         ) : activeTab === 'analytics' ? (
           <AnalyticsView complaints={complaints} />
