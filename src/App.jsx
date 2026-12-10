@@ -384,7 +384,7 @@ export default function App() {
             <div>
               <h1 className="brand-title">{ORG_INFO.department} · 민원처리 보고</h1>
               <p className="brand-subtitle">
-                보고자: <strong>{ORG_INFO.reporter}</strong> · 성남누비길 1~7코스 및 생활권 등산로 관리
+                보고자: <strong>{ORG_INFO.reporter}</strong>
               </p>
             </div>
           </div>
