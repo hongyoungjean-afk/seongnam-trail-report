@@ -1,0 +1,17 @@
+{
+  "name": "성남시 녹지과 등산로 휴양팀 민원처리 보고",
+  "short_name": "등산로 민원보고",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f4f7f5",
+  "theme_color": "#1b4332",
+  "lang": "ko",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
